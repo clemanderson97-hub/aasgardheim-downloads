@@ -1,5 +1,62 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aasgardheim Player Downloads</title>
 <style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1.25rem;background:radial-gradient(ellipse at top,#29404b 0,#101a20 65%);color:#f5efdf;font:1rem/1.65 system-ui,sans-serif}main{width:min(100%,43rem);padding:clamp(1.4rem,5vw,3.5rem);background:#16232c;border:1px solid #67593c;border-radius:1rem}small{color:#ecd395;text-transform:uppercase;letter-spacing:.15em;font-weight:700}h1{font:700 clamp(2.2rem,7vw,4rem)/1.02 Georgia,serif;margin:.5rem 0 1rem}p{color:#d5dee0}a{color:#ffe0a2;text-underline-offset:.2em}</style>
-<main><small>Valheim · Player beta</small><h1>Aasgardheim Player Downloads</h1><p><strong>The new Windows launcher isn’t available yet.</strong> We’re preparing the Windows beta installer. The first install and multiplayer test will start with the ZIP posted here.</p><p>When it’s ready, the installer and its version notes will be on <a href="https://github.com/clemanderson97-hub/aasgardheim-downloads/releases">GitHub Releases</a>.</p></main></html>
-
+<main><small>Valheim · Player beta</small><h1>Aasgardheim Player Downloads</h1><p><strong>The Windows player beta is available.</strong> The release page has the player ZIP and version notes.</p><p><a id="player-beta-link" href="https://github.com/clemanderson97-hub/aasgardheim-downloads/releases/tag/v1.0.32-beta.14">Open Beta 14 release</a> · <a href="https://github.com/clemanderson97-hub/aasgardheim-downloads/releases">All releases</a></p></main>
+<script>
+(async function () {
+  const repo = "https://github.com/clemanderson97-hub/aasgardheim-downloads";
+  const api = "https://api.github.com/repos/clemanderson97-hub/aasgardheim-downloads/releases";
+  const version = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-beta\.(0|[1-9]\d*)$/;
+  const link = document.getElementById("player-beta-link");
+  const fallback = "v1.0.32-beta.14";
+  const numbers = tag => {
+    const parts = version.exec(tag);
+    if (!parts) return null;
+    const result = parts.slice(1).map(Number);
+    return result.every(Number.isSafeInteger) ? result : null;
+  };
+  const newerThan = (left, right) => {
+    for (let i = 0; i < left.length; i++) {
+      if (left[i] !== right[i]) return left[i] > right[i];
+    }
+    return false;
+  };
+  if (!link) return;
+  let best = {tag: fallback, number: numbers(fallback)};
+  const stop = new AbortController();
+  const timeout = setTimeout(() => stop.abort(), 4500);
+  try {
+    for (let page = 1; ; page++) {
+      const response = await fetch(api + "?per_page=100&page=" + page, {
+        credentials: "omit", signal: stop.signal,
+        headers: {Accept: "application/vnd.github+json"}
+      });
+      if (!response.ok) return;
+      const releases = await response.json();
+      if (!Array.isArray(releases)) return;
+      for (const release of releases) {
+        if (!release || release.draft !== false || release.prerelease !== true ||
+            !release.published_at || !Array.isArray(release.assets)) continue;
+        const tag = release.tag_name;
+        const number = typeof tag === "string" ? numbers(tag) : null;
+        if (!number || !newerThan(number, best.number)) continue;
+        const zip = "Aasgardheim-Player-" + tag + ".zip";
+        const exactUrl = repo + "/releases/download/" + tag + "/" + zip;
+        if (release.assets.some(asset => asset && asset.name === zip && asset.state === "uploaded" &&
+            Number.isSafeInteger(asset.size) && asset.size > 0 && asset.browser_download_url === exactUrl)) {
+          best = {tag, number};
+        }
+      }
+      if (releases.length < 100) break;
+    }
+    if (stop.signal.aborted) return;
+    link.href = repo + "/releases/tag/" + best.tag;
+    link.textContent = "Open Beta " + best.number[3] + " release";
+  } catch (error) {
+    // The tested release is already linked in the HTML; a blocked or slow API never removes it.
+  } finally {
+    clearTimeout(timeout);
+  }
+})();
+</script>
+</html>
